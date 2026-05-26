@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SupaMarket - Modern Supabase Marketplace</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Stylesheet -->
+    <link rel="stylesheet" href="style.css">
+    <!-- Supabase SDK -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+    <!-- Background glowing orbs -->
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+
+    <div class="app-wrapper">
+        <!-- Top Navigation Bar -->
+        <nav class="navbar glass-card">
+            <div class="nav-brand">
+                <div class="brand-icon">
+                    <i class="fa-solid fa-shop"></i>
+                </div>
+                <span>SupaMarket</span>
+            </div>
+
+            <!-- View Toggle -->
+            <div class="view-toggle-container">
+                <button id="toggle-buyer-btn" class="toggle-btn active">
+                    <i class="fa-solid fa-bag-shopping"></i> Shop
+                </button>
+                <button id="toggle-seller-btn" class="toggle-btn">
+                    <i class="fa-solid fa-chart-line"></i> Seller Console
+                </button>
+            </div>
+
+            <!-- Search and Actions -->
+            <div class="nav-actions">
+                <!-- DB Connection Indicator -->
+                <div id="connection-status" class="status-badge disconnected">
+                    <span class="status-dot"></span>
+                    <span class="status-text">Connecting...</span>
+                </div>
+                
+                <!-- Cart Trigger Button -->
+                <button id="cart-toggle-btn" class="icon-badge-btn" aria-label="Open shopping cart">
+                    <i class="fa-solid fa-cart-shopping"></i>
+                    <span id="cart-badge" class="badge">0</span>
+                </button>
+            </div>
+        </nav>
+
+        <div class="main-layout">
+            <!-- Sidebar for Filters (Buyer) or Stats (Seller) -->
+            <aside class="sidebar">
+                <!-- BUYER SIDEBAR -->
+                <div id="buyer-sidebar" class="sidebar-content">
+                    <div class="sidebar-section">
+                        <h3><i class="fa-solid fa-filter"></i> Categories</h3>
+                        <ul class="filter-list">
+                            <li><button class="filter-item active" data-category="all">All Products</button></li>
+                            <li><button class="filter-item" data-category="Electronics">Electronics</button></li>
+                            <li><button class="filter-item" data-category="Fashion">Fashion</button></li>
+                            <li><button class="filter-item" data-category="Digital">Digital</button></li>
+                            <li><button class="filter-item" data-category="Home">Home</button></li>
+                        </ul>
+                    </div>
+
+                    <!-- SQL Schema Instructions Quick Guide -->
+                    <div class="glass-card schema-helper">
+                        <h4><i class="fa-solid fa-database"></i> Database SQL</h4>
+                        <p>Set up your Supabase database table with this code:</p>
+                        <pre><code>-- 1. Products Table
+create table products (
+  id bigint generated always as identity primary key,
+  name text not null,
+  description text,
+  price numeric not null,
+  stock integer not null default 10,
+  image_url text,
+  category text not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+-- 2. Orders Table
+create table orders (
+  id bigint generated always as identity primary key,
+  buyer_name text not null,
+  buyer_email text not null,
+  payment_method text not null,
+  total_amount numeric not null,
+  status text not null default 'Pending Payment',
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+-- 3. Order Items Table
+create table order_items (
+  id bigint generated always as identity primary key,
+  order_id bigint references orders(id) on delete cascade not null,
+  product_id bigint references products(id) on delete set null,
+  product_name text not null,
+  price numeric not null,
+  quantity integer not null
+);</code></pre>
+                        <button id="copy-sql-btn" class="btn btn-secondary btn-sm">
+                            <i class="fa-solid fa-copy"></i> Copy SQL
+                        </button>
+                    </div>
+                </div>
+
+                <!-- SELLER SIDEBAR -->
+                <div id="seller-sidebar" class="sidebar-content hidden">
+                    <!-- Seller Tabs -->
+                    <div class="sidebar-section">
+                        <h3><i class="fa-solid fa-folder-open"></i> Navigation</h3>
+                        <ul class="filter-list">
+                            <li><button id="seller-tab-inventory" class="filter-item active"><i class="fa-solid fa-boxes-stacked"></i> Inventory Manager</button></li>
+                            <li><button id="seller-tab-orders" class="filter-item"><i class="fa-solid fa-receipt"></i> Sales Orders</button></li>
+                        </ul>
+                    </div>
+
+                    <div class="sidebar-section">
+                        <h3><i class="fa-solid fa-chart-pie"></i> Inventory Stats</h3>
+                        <div class="stat-box-container">
+                            <div class="stat-box glass-card">
+                                <span class="stat-label">Total Products</span>
+                                <span id="stat-total-products" class="stat-value">0</span>
+                            </div>
+                            <div class="stat-box glass-card">
+                                <span class="stat-label">Total Value</span>
+                                <span id="stat-total-value" class="stat-value">$0.00</span>
+                            </div>
+                            <div class="stat-box glass-card">
+                                <span class="stat-label">Out of Stock</span>
+                                <span id="stat-low-stock" class="stat-value text-danger">0</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <button id="new-product-btn" class="btn btn-gradient">
+                        <i class="fa-solid fa-plus"></i> List New Product
+                    </button>
+                </div>
+            </aside>
+
+            <!-- Main Content Area -->
+            <main class="main-content">
+                <!-- BUYER VIEW -->
+                <section id="buyer-view" class="view-section">
+                    <div class="section-header">
+                        <div class="search-bar">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                            <input type="text" id="buyer-search" placeholder="Search for items, brands, and categories..." autocomplete="off">
+                        </div>
+                    </div>
+
+                    <!-- Loading State -->
+                    <div id="products-loading" class="products-grid loading-state hidden">
+                        <div class="skeleton-card"></div>
+                        <div class="skeleton-card"></div>
+                        <div class="skeleton-card"></div>
+                    </div>
+
+                    <!-- Empty State -->
+                    <div id="products-empty" class="empty-state hidden">
+                        <i class="fa-solid fa-box-open empty-icon"></i>
+                        <h3>No products found</h3>
+                        <p id="empty-state-msg">Check your internet connection, DB schema, or try adjusting filters.</p>
+                    </div>
+
+                    <!-- Product Grid -->
+                    <div id="products-grid" class="products-grid"></div>
+                </section>
+
+                <!-- SELLER VIEW -->
+                <section id="seller-view" class="view-section hidden">
+                    <!-- Tab 1: Inventory Manager -->
+                    <div id="seller-inventory-tab" class="seller-tab-content">
+                        <div class="section-header">
+                            <h2>Manage Products</h2>
+                            <p>Perform CRUD operations directly on the products database.</p>
+                        </div>
+
+                        <!-- Inventory Table -->
+                        <div class="glass-card table-wrapper">
+                            <table class="inventory-table">
+                                <thead>
+                                    <tr>
+                                        <th>Product</th>
+                                        <th>Category</th>
+                                        <th>Price</th>
+                                        <th>Stock</th>
+                                        <th class="actions-header">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="inventory-table-body">
+                                    <!-- Dynamic rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Tab 2: Sales Orders -->
+                    <div id="seller-orders-tab" class="seller-tab-content hidden">
+                        <div class="section-header">
+                            <h2>Sales Orders</h2>
+                            <p>Monitor transactions, payments, and order fulfillment.</p>
+                        </div>
+
+                        <!-- Orders Table -->
+                        <div class="glass-card table-wrapper">
+                            <table class="inventory-table">
+                                <thead>
+                                    <tr>
+                                        <th>Order ID</th>
+                                        <th>Customer</th>
+                                        <th>Payment</th>
+                                        <th>Amount</th>
+                                        <th>Status</th>
+                                        <th class="actions-header">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="orders-table-body">
+                                    <!-- Dynamic rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <!-- Slide-out Shopping Cart -->
+    <div id="cart-sidebar" class="cart-sidebar-overlay hidden">
+        <div class="cart-panel glass-card">
+            <div class="cart-header">
+                <h3><i class="fa-solid fa-cart-shopping"></i> Shopping Cart</h3>
+                <button id="close-cart-btn" class="close-btn" aria-label="Close cart">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            
+            <div id="cart-items-container" class="cart-items">
+                <!-- Cart items loaded here -->
+            </div>
+
+            <div class="cart-footer">
+                <div class="cart-summary">
+                    <div class="summary-row">
+                        <span>Items Subtotal</span>
+                        <span id="cart-subtotal">$0.00</span>
+                    </div>
+                    <div class="summary-row total">
+                        <span>Grand Total</span>
+                        <span id="cart-total">$0.00</span>
+                    </div>
+                </div>
+                <button id="checkout-btn" class="btn btn-gradient btn-checkout">
+                    <i class="fa-solid fa-credit-card"></i> Proceed to Checkout
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Product Add/Edit Modal (Seller CRUD) -->
+    <div id="product-modal" class="modal-overlay hidden">
+        <div class="modal-container glass-card">
+            <div class="modal-header">
+                <h3 id="modal-title">List New Product</h3>
+                <button id="close-modal-btn" class="close-btn" aria-label="Close modal">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form id="product-form">
+                <input type="hidden" id="edit-product-id">
+                
+                <div class="input-group">
+                    <label for="prod-name">Product Name</label>
+                    <input type="text" id="prod-name" placeholder="e.g. Mechanical Gaming Keyboard" required autocomplete="off">
+                </div>
+
+                <div class="form-row">
+                    <div class="input-group">
+                        <label for="prod-category">Category</label>
+                        <select id="prod-category">
+                            <option value="Electronics">Electronics</option>
+                            <option value="Fashion">Fashion</option>
+                            <option value="Digital">Digital</option>
+                            <option value="Home">Home</option>
+                        </select>
+                    </div>
+
+                    <div class="input-group">
+                        <label for="prod-price">Price ($)</label>
+                        <input type="number" id="prod-price" placeholder="99.99" step="0.01" min="0.01" required autocomplete="off">
+                    </div>
+
+                    <div class="input-group">
+                        <label for="prod-stock">Stock Qty</label>
+                        <input type="number" id="prod-stock" placeholder="10" min="0" required autocomplete="off">
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <label for="prod-image">Image URL</label>
+                    <input type="url" id="prod-image" placeholder="https://images.unsplash.com/... or leave empty for default" autocomplete="off">
+                    <span class="input-tip">Tip: Paste an Unsplash photo URL or leave empty to auto-assign a placeholder image.</span>
+                </div>
+
+                <div class="input-group">
+                    <label for="prod-desc">Description</label>
+                    <textarea id="prod-desc" rows="4" placeholder="Describe the key features, specs, and conditions of this product..."></textarea>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" id="cancel-product-btn" class="btn btn-secondary">Cancel</button>
+                    <button type="submit" id="save-product-submit-btn" class="btn btn-gradient">Save Product</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Checkout Flow Modal (Billing, Payment Simulator, & Receipt Validation) -->
+    <div id="checkout-modal" class="modal-overlay hidden">
+        <div class="modal-container glass-card checkout-modal-container">
+            
+            <!-- Step 1: Billing Form -->
+            <div id="checkout-step-form" class="checkout-step">
+                <div class="modal-header">
+                    <h3><i class="fa-solid fa-address-card"></i> Shipping & Billing</h3>
+                    <button id="close-checkout-btn" class="close-btn" aria-label="Close checkout">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                <form id="billing-form">
+                    <div class="input-group">
+                        <label for="buyer-name-input">Full Name</label>
+                        <input type="text" id="buyer-name-input" placeholder="e.g. Suhail Suhel" required autocomplete="off">
+                    </div>
+                    
+                    <div class="input-group">
+                        <label for="buyer-email-input">Email Address</label>
+                        <input type="email" id="buyer-email-input" placeholder="e.g. suhail@example.com" required autocomplete="off">
+                    </div>
+
+                    <div class="input-group">
+                        <label for="payment-method-select">Payment Method</label>
+                        <select id="payment-method-select">
+                            <option value="GoPay / ShopeePay (QRIS)">QRIS (GoPay, OVO, ShopeePay)</option>
+                            <option value="Bank Transfer (Virtual Account)">Bank Transfer (Virtual Account)</option>
+                            <option value="Credit Card">Credit Card</option>
+                        </select>
+                    </div>
+
+                    <div class="order-summary-box glass-card">
+                        <h4>Order Subtotal: <span id="checkout-modal-subtotal">$0.00</span></h4>
+                        <p class="panel-subtitle">By clicking "Place Order", you will create a pending transaction.</p>
+                    </div>
+
+                    <div class="modal-footer">
+                        <button type="button" id="cancel-checkout-btn" class="btn btn-secondary">Cancel</button>
+                        <button type="submit" class="btn btn-gradient">Place Order & Pay</button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Step 2: Payment Gateway Simulator -->
+            <div id="checkout-step-payment" class="checkout-step hidden">
+                <div class="modal-header">
+                    <h3><i class="fa-solid fa-credit-card"></i> Pay Securely</h3>
+                </div>
+                <div class="payment-simulator-body">
+                    <div class="payment-method-title">
+                        <span id="display-payment-method">QRIS Payment Gateway</span>
+                    </div>
+                    
+                    <!-- QRIS view -->
+                    <div id="payment-qris-view" class="payment-detail-view">
+                        <p class="panel-subtitle">Scan this QR Code using your preferred e-wallet application.</p>
+                        <div class="qr-container">
+                            <!-- Simulated QR code -->
+                            <div class="mock-qr">
+                                <i class="fa-solid fa-qrcode"></i>
+                                <span class="qr-brand">SUPAMARKET QRIS</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Bank Transfer view -->
+                    <div id="payment-bank-view" class="payment-detail-view hidden">
+                        <p class="panel-subtitle">Transfer the exact total to the virtual account below.</p>
+                        <div class="va-container glass-card">
+                            <span class="va-label">Virtual Account Number</span>
+                            <span class="va-number">8809 1779 7951 6112</span>
+                            <span class="va-bank">BANK MANDIRI / BSI</span>
+                        </div>
+                    </div>
+
+                    <!-- Credit Card view -->
+                    <div id="payment-card-view" class="payment-detail-view hidden">
+                        <p class="panel-subtitle">Enter your simulated card details.</p>
+                        <div class="card-inputs-grid">
+                            <div class="input-group">
+                                <label>Card Number</label>
+                                <input type="text" placeholder="4111 2222 3333 4444" disabled value="4111 •••• •••• 4444">
+                            </div>
+                            <div class="form-row">
+                                <div class="input-group">
+                                    <label>Expiry</label>
+                                    <input type="text" placeholder="12/28" disabled value="12/28">
+                                </div>
+                                <div class="input-group">
+                                    <label>CVV</label>
+                                    <input type="text" placeholder="321" disabled value="•••">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="payment-due-box">
+                        <span class="amount-due-label">Total Amount Due</span>
+                        <span id="display-payment-total" class="amount-due-val">$0.00</span>
+                    </div>
+
+                    <!-- Verifying screen -->
+                    <div id="payment-verifying" class="verifying-overlay hidden">
+                        <i class="fa-solid fa-spinner fa-spin verifying-icon"></i>
+                        <span>Verifying transaction payment...</span>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" id="pay-now-btn" class="btn btn-gradient btn-checkout">
+                        <i class="fa-solid fa-circle-check"></i> Simulate Payment Success
+                    </button>
+                </div>
+            </div>
+
+            <!-- Step 3: Validation Success (Receipt) -->
+            <div id="checkout-step-success" class="checkout-step hidden">
+                <div class="success-header">
+                    <div class="success-icon">
+                        <i class="fa-solid fa-circle-check"></i>
+                    </div>
+                    <h3>Payment Successful!</h3>
+                    <p class="panel-subtitle">Your transaction has been validated and completed.</p>
+                </div>
+
+                <div class="receipt-box glass-card">
+                    <div class="receipt-header">
+                        <h4>Transaction Receipt</h4>
+                        <span id="receipt-order-id" class="receipt-id">ORD-993883</span>
+                    </div>
+                    <div class="receipt-details">
+                        <div class="receipt-row">
+                            <span>Customer Name</span>
+                            <strong id="receipt-buyer-name">-</strong>
+                        </div>
+                        <div class="receipt-row">
+                            <span>Email</span>
+                            <strong id="receipt-buyer-email">-</strong>
+                        </div>
+                        <div class="receipt-row">
+                            <span>Payment Status</span>
+                            <span class="status-badge connected"><span class="status-dot"></span><span class="status-text">PAID</span></span>
+                        </div>
+                        <div class="receipt-row">
+                            <span>Payment Method</span>
+                            <strong id="receipt-payment-method">-</strong>
+                        </div>
+                        <div class="receipt-row total">
+                            <span>Total Paid</span>
+                            <strong id="receipt-total-paid">$0.00</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" id="close-success-btn" class="btn btn-gradient">Back to Shop</button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Toast Notifications -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <!-- JS Logic -->
+    <script src="app.js"></script>
+</body>
+</html>
